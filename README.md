@@ -1,5 +1,7 @@
 # WinNotice
 
+**[下载 Windows x64 安装包](https://github.com/TIANLI0/WinNotice/releases/latest/download/WinNotice-Setup-x64.exe)** · [版本说明与 SHA-256](https://github.com/TIANLI0/WinNotice/releases/latest) · [安装说明](docs/setup.md)
+
 Windows 11 上的两个独立 [Windhawk](https://windhawk.net/) 模组。全屏游戏时，通知在屏幕顶部逐条出现，鼠标和键盘继续交给游戏。回到桌面后，Windows 保留原生通知，中文验证码也可以用系统按钮复制。
 
 ![全屏游戏中连续收到七条模拟通知，最多同时显示三条，其余依次补位](docs/media/stack.gif)
@@ -35,7 +37,15 @@ Windows 11 上的两个独立 [Windhawk](https://windhawk.net/) 模组。全屏�
 
 ## 快速开始
 
-在 Windows 11 x64 上准备 Windhawk、PowerShell 7.3+ 和 .NET 10 SDK。仓库以源码形式提供。全屏模组还需要部署 WinUI 组件，具体步骤见[安装说明](docs/setup.md)。
+在 Windows 11 24H2 或更新的 x64 系统上，先安装 [Windhawk](https://windhawk.net/) 1.7.3 正式版。打开 [WinNotice-Setup-x64.exe](https://github.com/TIANLI0/WinNotice/releases/latest/download/WinNotice-Setup-x64.exe)，选择「安装两个模组」并确认管理员权限。安装包内含 WinUI 浮层和运行库，已有模组和设置会保留。
+
+如果中文识别组件不匹配，按钮会显示「安装游戏通知」。已通过其他途径安装游戏模组的用户可选择「仅安装浮层组件」。安装包尚未签名，请核对发布页上的 SHA-256。重新打开同一版本安装包可卸载。
+
+两个模组已分别提交到 Windhawk 官方仓库，进度见[全屏游戏通知 #9288](https://github.com/ramensoftware/windhawk-mods/pull/9288) 和[中文验证码 #9287](https://github.com/ramensoftware/windhawk-mods/pull/9287)。
+
+### 从源码构建
+
+需要 PowerShell 7.3+ 和 .NET 10 SDK。手动部署及打包步骤见[构建与安装](docs/setup.md)。
 
 ```powershell
 git clone https://github.com/TIANLI0/WinNotice.git

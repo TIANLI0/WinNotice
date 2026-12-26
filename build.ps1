@@ -6,6 +6,7 @@ param(
     [string]$Windhawk,
     [string]$EngineVersion,
     [string]$BuildPath = (Join-Path $PSScriptRoot 'build'),
+    [switch]$SelfContained,
     [switch]$TestOnly
 )
 $ErrorActionPreference = 'Stop'
@@ -46,7 +47,7 @@ $targets = [ordered]@{
 }
 foreach ($id in $targets.Keys) {
     $source = Join-Path $modules "$id.wh.cpp"
-    $meta = (Get-Content -LiteralPath $source -TotalCount 15) -join [Environment]::NewLine
+    $meta = (Get-Content -LiteralPath $source -TotalCount 40) -join [Environment]::NewLine
     $version = [regex]::Match($meta, '@version\s+(\S+)').Groups[1].Value
     $options = [regex]::Match($meta, '@compilerOptions\s+([^\r\n]+)').Groups[1].Value
     if (-not $version -or -not $options) { throw "Missing metadata for $id" }
@@ -66,6 +67,10 @@ foreach ($id in $targets.Keys) {
         if ($LASTEXITCODE -ne 0) { throw "Tests failed for $name" }
     }
     if ($TestOnly -or -not $supported) { continue }
+    if ($SelfContained -and $id -eq 'game-notices-cn') {
+        & $cc @flags @defines '-DWH_EDITING' -I $modules -O1 -static (Join-Path $tests 'companion.cpp') -o (Join-Path $work 'companion.exe') @links
+        if ($LASTEXITCODE -ne 0) { throw 'Compilation failed for companion probe' }
+    }
     $dll = Join-Path $work "local@${id}_${version}_build.dll"
     & $cc @flags @defines -O2 -shared $lib $source '-Wl,--export-all-symbols' -o $dll @links
     if ($LASTEXITCODE -ne 0) { throw "Windhawk compilation failed for $id" }
@@ -73,7 +78,11 @@ foreach ($id in $targets.Keys) {
 if ($TestOnly) { return }
 $project = Join-Path $PSScriptRoot 'GameNoticesUI\GameNoticesUI.csproj'
 $ui = Join-Path $work 'GameNoticesUI'
-& dotnet publish $project -c Release '-p:Platform=x64' --artifacts-path (Join-Path $work 'artifacts') -o $ui
+$publishArgs = @()
+if ($SelfContained) {
+    $publishArgs = @('-r', 'win-x64', '--self-contained', 'true', '-p:WindowsAppSDKSelfContained=true')
+}
+& dotnet publish $project -c Release '-p:Platform=x64' @publishArgs --artifacts-path (Join-Path $work 'artifacts') -o $ui
 if ($LASTEXITCODE -ne 0) { throw 'WinUI 3 publication failed' }
 foreach ($file in @('GameNoticesUI.exe', 'GameNoticesUI.dll', 'GameNoticesUI.pri', 'FlyoutWindow.xbf', 'App.xbf')) {
     if (-not (Test-Path -LiteralPath (Join-Path $ui $file))) { throw "Missing UI file $file" }
