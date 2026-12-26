@@ -13,7 +13,7 @@ namespace WinNotice {
         internal const string UI = "GameNoticesUI";
         internal const string Game = "game-notices-cn";
         internal const string Native = "native-toast-zh";
-        internal const string Stamp = "WinNotice-1.0.0";
+        internal const string Stamp = "WinNotice-1.0.1";
         internal readonly ZipArchive Zip;
         internal readonly string[] UiFiles;
 
@@ -27,7 +27,7 @@ namespace WinNotice {
         }
 
         internal static string Version(string id) {
-            if (id == Game) return "3.0.0";
+            if (id == Game) return "3.0.1";
             if (id == Native) return "1.2.0";
             throw new ArgumentException("Unknown mod");
         }
@@ -89,18 +89,20 @@ namespace WinNotice {
     internal sealed class Deployment {
         readonly Bundle bundle;
         readonly RegistryKey mods;
-        readonly string root, binaries, sources, ui, stage;
+        readonly string root, binaries, sources, uiBase, ui, stage, uiStage;
         readonly List<string> notes = new List<string>();
         readonly Stack<Action> rollback = new Stack<Action>();
         bool changed;
 
-        internal Deployment(Bundle b, RegistryKey keys, string path) {
+        internal Deployment(Bundle b, RegistryKey keys, string path, string appFolder) {
             bundle = b;
             mods = keys;
             root = Path.GetFullPath(path);
             binaries = Path.Combine(root, @"Engine\Mods\64");
             sources = Path.Combine(root, "ModsSource");
-            ui = Path.Combine(binaries, Bundle.UI);
+            uiBase = Path.GetFullPath(appFolder);
+            ui = Path.Combine(uiBase, Bundle.UI);
+            uiStage = Path.Combine(uiBase, ".WinNotice-" + Guid.NewGuid().ToString("N"));
             stage = Path.Combine(root, ".WinNotice-" + Guid.NewGuid().ToString("N"));
         }
 
@@ -113,13 +115,14 @@ namespace WinNotice {
         }
 
         bool Exists(string id) {
+            if (mods == null) return false;
             using (var local = mods.OpenSubKey("local@" + id))
             using (var official = mods.OpenSubKey(id))
                 return local != null || official != null;
         }
 
         string Marker(string id) {
-            return Path.Combine(root, "." + Bundle.Stamp + "-" + id);
+            return Path.Combine(id == Bundle.UI ? uiBase : root, "." + Bundle.Stamp + "-" + id);
         }
 
         bool Owned(string id) {
@@ -152,15 +155,15 @@ namespace WinNotice {
                 notes.Add("已保留原有浮层目录。");
                 if (!Owned(Bundle.UI)) return false;
                 foreach (var name in bundle.UiFiles) {
-                    var path = Path.Combine(binaries, name);
+                    var path = Path.Combine(uiBase, name);
                     CheckPath(path);
                     if (!bundle.Matches(name, path)) return false;
                 }
                 return true;
             }
-            var staged = Path.Combine(stage, Bundle.UI);
+            var staged = Path.Combine(uiStage, Bundle.UI);
             foreach (string name in bundle.UiFiles) {
-                string file = Path.Combine(stage, name);
+                string file = Path.Combine(uiStage, name);
                 Directory.CreateDirectory(Path.GetDirectoryName(file));
                 bundle.Write(name, file);
             }
@@ -168,7 +171,6 @@ namespace WinNotice {
             Directory.Move(staged, ui);
             rollback.Push(() => Directory.Move(ui, staged));
             notes.Add("已安装 WinUI 浮层组件。");
-            changed = true;
             return true;
         }
 
@@ -218,11 +220,11 @@ namespace WinNotice {
         }
 
         void Install(bool uiOnly, bool compatible) {
-            Directory.CreateDirectory(binaries);
-            Directory.CreateDirectory(stage);
             try {
                 if (uiOnly) InstallUI();
                 else {
+                    Directory.CreateDirectory(binaries);
+                    Directory.CreateDirectory(stage);
                     Directory.CreateDirectory(sources);
                     if (CanAdd(Bundle.Game)) {
                         if (InstallUI()) Add(Bundle.Game);
@@ -239,13 +241,15 @@ namespace WinNotice {
                 if (incomplete) throw new IOException("回滚未完成，请关闭全屏游戏后重新打开安装包并选择卸载。");
                 throw;
             } finally {
-                // This unique staging directory was created under the protected Windhawk root.
-                if (Directory.Exists(stage)) Directory.Delete(stage, true);
+                // Unique staging on each destination volume keeps directory moves atomic.
+                if (!uiOnly && Directory.Exists(stage)) Directory.Delete(stage, true);
+                if (Directory.Exists(uiStage)) Directory.Delete(uiStage, true);
             }
         }
 
         void RemoveMod(string id, List<Action> cleanup) {
             if (!Owned(id)) return;
+            if (mods == null) throw new IOException("未找到 Windhawk 的模组注册表项。");
             string dll = Path.Combine(binaries, Bundle.Library(id));
             string src = Path.Combine(sources, Bundle.Source(id));
             CheckPath(dll);
@@ -281,30 +285,32 @@ namespace WinNotice {
             }
             var folders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var name in bundle.UiFiles) {
-                string file = Path.GetFullPath(Path.Combine(binaries, name));
+                string file = Path.GetFullPath(Path.Combine(uiBase, name));
                 CheckPath(file);
                 if (!File.Exists(file)) continue;
                 if (bundle.Matches(name, file)) File.Delete(file);
-                for (var p = Path.GetDirectoryName(file); p.Length > binaries.Length; p = Path.GetDirectoryName(p))
+                for (var p = Path.GetDirectoryName(file); p.Length > uiBase.Length; p = Path.GetDirectoryName(p))
                     folders.Add(p);
             }
             foreach (var p in folders.OrderByDescending(x => x.Length)) {
                 if (Directory.Exists(p) && !Directory.EnumerateFileSystemEntries(p).Any()) Directory.Delete(p);
             }
             File.Delete(Marker(Bundle.UI));
+            if (Directory.Exists(uiBase) && !Directory.EnumerateFileSystemEntries(uiBase).Any()) Directory.Delete(uiBase);
             notes.Add(Directory.Exists(ui) ? "已保留修改过或额外的浮层文件。" : "已卸载浮层组件。");
         }
 
         internal string Run(string action, bool compatible, Action reload) {
-            CheckPath(root);
-            CheckPath(binaries);
-            CheckPath(sources);
+            if (action != "--ui") {
+                CheckPath(root);
+                CheckPath(binaries);
+                CheckPath(sources);
+            }
             CheckPath(ui);
             var cleanup = new List<Action>();
             if (action == "--remove") {
                 RemoveMod(Bundle.Game, cleanup);
                 RemoveMod(Bundle.Native, cleanup);
-                if (Owned(Bundle.UI) && !Exists(Bundle.Game)) changed = true;
                 cleanup.Add(RemoveUI);
             } else if (action == "--install" || action == "--ui") {
                 Install(action == "--ui", compatible);

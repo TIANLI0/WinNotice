@@ -12,23 +12,23 @@ namespace WinNotice {
         static int count, reloads;
         static RegistryKey mods;
         static Bundle bundle;
-        static string root, binaries, ui;
+        static string root, binaries, ui, appFolder;
         static void Check(bool yes, string text) {
             if (!yes) throw new Exception("FAILED: " + text);
             ++count;
         }
         static string Run(string mode, bool native) {
-            return new Deployment(bundle, mods, root).Run(mode, native, () => ++reloads);
+            return new Deployment(bundle, mods, root, appFolder).Run(mode, native, () => ++reloads);
         }
         static object Read(string id, string field, bool settings) {
             using (var k = mods.OpenSubKey("local@" + id + (settings ? @"\Settings" : "")))
                 return k == null ? null : k.GetValue(field);
         }
         static void Probe(string exe) {
-            string file = Path.Combine(binaries, "companion.exe");
+            string file = Path.Combine(appFolder, "companion.exe");
             File.Copy(exe, file);
             using (var p = Process.Start(new ProcessStartInfo(file) {
-                WorkingDirectory = binaries, UseShellExecute = false, CreateNoWindow = true
+                WorkingDirectory = appFolder, UseShellExecute = false, CreateNoWindow = true
             })) Check(p != null && p.WaitForExit(30000) && p.ExitCode == 0, "WinUI lifecycle from installed path");
             File.Delete(file);
         }
@@ -56,7 +56,10 @@ namespace WinNotice {
             Check(mods.SubKeyCount == 0 && !Directory.Exists(ui) && !File.Exists(src) && !File.Exists(dll), "uninstall");
             Run("--remove", true);
             Check(reloads == 2, "idempotent uninstall");
-            Run("--ui", true);
+            var isolatedPath = Path.Combine(root, "absent-windhawk");
+            new Deployment(bundle, null, isolatedPath, appFolder).Run("--ui", false, () => ++reloads);
+            Check(!Directory.Exists(isolatedPath) && reloads == 2, "independent UI, no Windhawk footprint");
+            Check(!Directory.Exists(Path.Combine(binaries, Bundle.UI)), "no companion under Windhawk");
             Check(mods.SubKeyCount == 0 && File.Exists(config), "UI only");
             Run("--install", false);
             Check(mods.SubKeyCount == 1 && File.Exists(dll) && !File.Exists(src), "classifier mismatch");
@@ -81,6 +84,7 @@ namespace WinNotice {
             Directory.CreateDirectory(src); // force failure after UI + game and the native marker
             bool rolledBack = false;
             try { Run("--install", true); } catch (IOException) { rolledBack = true; }
+            Check(!Directory.EnumerateFileSystemEntries(appFolder, ".WinNotice-*").Any(), "UI marker rollback");
             Check(rolledBack && !Directory.Exists(ui) && mods.SubKeyCount == 0 && !File.Exists(dll), "rollback");
             Check(!Directory.EnumerateFileSystemEntries(root, ".WinNotice-*").Any(), "no package debris after rollback");
             Directory.Delete(src);
@@ -98,7 +102,8 @@ namespace WinNotice {
             string id = "WinNotice-Tests-" + Guid.NewGuid().ToString("N");
             root = Path.Combine(Path.GetTempPath(), id);
             binaries = Path.Combine(root, @"Engine\Mods\64");
-            ui = Path.Combine(binaries, Bundle.UI);
+            appFolder = Path.Combine(root, "Program Files", "WinNotice");
+            ui = Path.Combine(appFolder, Bundle.UI);
             string hive = @"Software\" + id;
             try {
                 Directory.CreateDirectory(root);

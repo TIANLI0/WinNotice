@@ -15,13 +15,15 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("WinNotice Setup")]
 [assembly: AssemblyProduct("WinNotice")]
 [assembly: AssemblyCompany("TIANLI0")]
-[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.0.1.0")]
 
 namespace WinNotice {
     internal static class Host {
         internal const string Mods = @"SOFTWARE\Windhawk\Engine\Mods";
         internal static readonly string Root = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Windhawk");
+        internal static readonly string AppFolder = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "WinNotice");
         const string Classifier = "24CB4BCD79E1CDD44644343BDBBF4533098498AFCC59BBB7A67876D04766FEE5";
         const string Launcher = "52DB87DEE0160A13CF51E31BEE6320DA09767582F1F359F8CF9A787D1228BF44";
         const string Engine = "0AAD074CAF156200BE7A77E4615F9171CEA884CDE96BAF90397366C28C4F10A1";
@@ -44,23 +46,27 @@ namespace WinNotice {
               catch (UnauthorizedAccessException) { return false; }
         }
 
-        internal static string Validate() {
+        internal static void ValidateSystem() {
             var cpu = Registry.GetValue(@"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Session Manager\Environment",
                 "PROCESSOR_ARCHITECTURE", "") as string;
             int build;
             if (cpu != "AMD64" || !int.TryParse(Registry.GetValue(
                 @"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion", "CurrentBuildNumber", "") as string, out build)
                 || build < 26100) throw new Exception("需要 Windows 11 24H2 或更新版本的 x64 系统。");
+        }
+
+        internal static string Validate() {
+            ValidateSystem();
             var service = Registry.GetValue(@"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\Windhawk", "ImagePath", "") as string;
             Match match = Regex.Match(service ?? "", "^\\s*\"?([a-z]:\\\\[^\"\\r\\n]*\\\\windhawk\\.exe)\"?\\s+-service\\s*$",
                 RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-            if (!match.Success) throw new Exception("请先安装 Windhawk 1.7.3 正式版，暂不支持便携版。");
+            if (!match.Success) throw new Exception("一键安装模组需 Windhawk 1.7.3 正式版。便携版可仅装浮层。");
             string exe = match.Groups[1].Value;
             string folder = Path.GetDirectoryName(exe);
             if (!File.Exists(exe) || Bundle.FileHash(exe) != Launcher ||
                 Storage(folder, "EnginePath") != @"Engine\1.7.3" ||
                 Bundle.FileHash(Path.Combine(folder, @"Engine\1.7.3\64\windhawk.dll")) != Engine)
-                throw new Exception("此安装包仅适配 Windhawk 1.7.3 正式版。其他版本请参阅源码安装说明。");
+                throw new Exception("一键安装模组需 Windhawk 1.7.3 正式版。仍可单独安装浮层。");
             if (Storage(folder, "Portable") != "0" ||
                 !string.Equals(Storage(folder, "RegistryKey"), @"HKLM\SOFTWARE\Windhawk", StringComparison.OrdinalIgnoreCase) ||
                 !string.Equals(Storage(folder, "AppDataPath"), @"%ProgramData%\Windhawk", StringComparison.OrdinalIgnoreCase) ||
@@ -125,7 +131,7 @@ namespace WinNotice {
             Controls.Add(new PictureBox { Image = Icon.ToBitmap(), Location = new Point(29, 30),
                 Size = new Size(36, 36), SizeMode = PictureBoxSizeMode.CenterImage });
             Caption("WinNotice", 76, 19, 290, 50, 28, ink, true);
-            Caption("1.0.0   /   x64", 386, 27, 120, 34, 14, secondary, false);
+            Caption("1.0.1   /   x64", 386, 27, 120, 34, 14, secondary, false);
             bool native = Host.NativeCompatible();
             string problem = null;
             try { Host.Validate(); } catch (Exception e) { problem = e.Message; }
@@ -144,10 +150,11 @@ namespace WinNotice {
             var install = Option(native ? "安装两个模组" : "安装游戏通知", 30, 174, "--install", true);
             var helper = Option("仅安装浮层组件", 216, 172, "--ui", false);
             var remove = Option("卸载", 400, 108, "--remove", false);
-            install.Enabled = helper.Enabled = problem == null;
+            install.Enabled = problem == null;
+            try { Host.ValidateSystem(); } catch { helper.Enabled = false; }
             remove.Enabled = File.Exists(Path.Combine(Host.Root, "." + Bundle.Stamp + "-" + Bundle.Game)) ||
                 File.Exists(Path.Combine(Host.Root, "." + Bundle.Stamp + "-" + Bundle.Native)) ||
-                File.Exists(Path.Combine(Host.Root, "." + Bundle.Stamp + "-" + Bundle.UI));
+                File.Exists(Path.Combine(Host.AppFolder, "." + Bundle.Stamp + "-" + Bundle.UI));
             Controls.Add(progress);
             if (problem == null) AcceptButton = install;
             ResumeLayout(false);
@@ -202,12 +209,14 @@ namespace WinNotice {
                         if (!mutex.WaitOne(0)) throw new IOException("另一个 WinNotice 安装进程正在运行。");
                     } catch (AbandonedMutexException) {}
                     try {
-                        if (args[0] != "--remove") Host.Validate();
-                        else if (!Directory.Exists(Host.Root)) throw new IOException("未找到原安装目录。");
+                        if (args[0] == "--install") Host.Validate();
+                        else if (args[0] == "--ui") Host.ValidateSystem();
                         string report;
                         using (var b = new Bundle())
-                        using (var keys = Registry.LocalMachine.CreateSubKey(Host.Mods))
-                            report = new Deployment(b, keys, Host.Root).Run(args[0], Host.NativeCompatible(), Host.Reload);
+                        using (var keys = args[0] == "--ui" ? null : args[0] == "--install" ?
+                            Registry.LocalMachine.CreateSubKey(Host.Mods) : Registry.LocalMachine.OpenSubKey(Host.Mods, true))
+                            report = new Deployment(b, keys, Host.Root, Host.AppFolder).Run(
+                                args[0], args[0] == "--install" && Host.NativeCompatible(), Host.Reload);
                         MessageBox.Show(report, Title, MessageBoxButtons.OK, MessageBoxIcon.Information);
                     } finally { mutex.ReleaseMutex(); }
                 }

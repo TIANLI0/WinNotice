@@ -10,7 +10,7 @@ Windows 11 上的两个独立 [Windhawk](https://windhawk.net/) 模组。全屏�
 
 ## 全屏游戏通知
 
-[game-notices-cn 3.0.0](mods/game-notices-cn.wh.cpp) 搭配 [GameNoticesUI](GameNoticesUI)，使用 WinUI 3 桌面亚克力、系统圆角和应用图标。
+[game-notices-cn 3.0.1](mods/game-notices-cn.wh.cpp) 搭配 [GameNoticesUI](GameNoticesUI)，使用 WinUI 3 桌面亚克力、系统圆角和应用图标。
 
 - **只在全屏游戏中出现。** 前台窗口须匹配游戏名单，且客户区覆盖所在显示器。普通桌面、窗口化游戏和未列入游戏名单的全屏应用沿用系统横幅。
 - **每条单独计时。** 同时显示最多三条，默认每条停留 3.5 秒。上方通知消失后，其余平滑上移。排队期间不占用显示时间。
@@ -39,7 +39,9 @@ Windows 11 上的两个独立 [Windhawk](https://windhawk.net/) 模组。全屏�
 
 在 Windows 11 24H2 或更新的 x64 系统上，先安装 [Windhawk](https://windhawk.net/) 1.7.3 正式版。打开 [WinNotice-Setup-x64.exe](https://github.com/TIANLI0/WinNotice/releases/latest/download/WinNotice-Setup-x64.exe)，选择「安装两个模组」并确认管理员权限。安装包内含 WinUI 浮层和运行库，已有模组和设置会保留。
 
-如果中文识别组件不匹配，按钮会显示「安装游戏通知」。已通过其他途径安装游戏模组的用户可选择「仅安装浮层组件」。安装包尚未签名，请核对发布页上的 SHA-256。重新打开同一版本安装包可卸载。
+如果中文识别组件不匹配，按钮会显示「安装游戏通知」。已单独安装游戏模组 3.0.1 或使用便携版 Windhawk 的用户可选择「仅安装浮层组件」。组件独立安装到 `%ProgramFiles%\WinNotice\GameNoticesUI`。安装包尚未签名，请核对发布页上的 SHA-256。重新打开同一版本安装包可卸载。
+
+如果使用过 1.0.0 安装包，请先记下自定义设置，并用[旧版安装包](https://github.com/TIANLI0/WinNotice/releases/tag/v1.0.0)卸载，再安装新版。其他手动安装的用户可参考[更新说明](docs/setup.md#更新与停用)。
 
 两个模组已分别提交到 Windhawk 官方仓库，进度见[全屏游戏通知 #9288](https://github.com/ramensoftware/windhawk-mods/pull/9288) 和[中文验证码 #9287](https://github.com/ramensoftware/windhawk-mods/pull/9287)。
 

@@ -22,7 +22,16 @@ int main(){
     selected=window;
     HMONITOR monitor=MonitorFromWindow(window,MONITOR_DEFAULTTONEAREST);
     CHECK(CoversScreen(window,monitor));
+    bool candidate=true;
     g_overlay.extra=L"UnrelatedGame.exe";
+    CHECK(OverlayMonitor(&candidate)==nullptr && !candidate);
+    CHECK(NextWait(false,false)==INFINITE);
+    CHECK(NextWait(true,true)==120);
+    CHECK(NextWait(true,false)==350);
+    g_foregroundChanged=false;
+    ForegroundEvent(nullptr,EVENT_SYSTEM_FOREGROUND,window,0,0,0,0);
+    CHECK(g_foregroundChanged);
+    CHECK(CompanionDirectory().ends_with(L"\\WinNotice\\GameNoticesUI"));
     CHECK(OverlayMonitor()==nullptr);
     WCHAR path[2048]{};
     GetModuleFileNameW(nullptr,path,ARRAYSIZE(path));
@@ -30,6 +39,7 @@ int main(){
     CHECK(OverlayMonitor()==monitor);
     SetWindowPos(window,nullptr,40,40,w-160,h-260,SWP_NOZORDER|SWP_NOACTIVATE);
     CHECK(!CoversScreen(window,monitor));
+    CHECK(OverlayMonitor(&candidate)==nullptr && candidate);
     CHECK(OverlayMonitor()==nullptr);
     SetWindowPos(window,nullptr,0,0,w,h-60,SWP_NOZORDER|SWP_NOACTIVATE);
     CHECK(OverlayMonitor()==nullptr);
