@@ -1,0 +1,17 @@
+/build/
+/artifacts/
+**/bin/
+**/obj/
+.vs/
+.idea/
+*.user
+*.suo
+*.log
+*.dll
+*.exe
+*.pdb
+*.raw
+*.bgra
+*.csv
+Thumbs.db
+.DS_Store
